@@ -30,7 +30,6 @@ import org.firstinspires.ftc.teamcode.pedroPathing.procedures.TwoWheelTuner;
  * must be static and take no parameters or the scan throws at startup.
  */
 public class Tuning {
-    // How this robot is built, handed to the tuners that need to construct hardware.
     private static final Function<HardwareMap, Localizer> LOCALIZER =
             h -> new PinpointLocalizer(h, Constants.localizerConfig);
     private static final Function<HardwareMap, Drivetrain> DRIVETRAIN =

@@ -31,7 +31,7 @@ public class Constants {
         c.backRightDirection.set(RobotConstants.Drivetrain.rightRearDirection);
     });
 
-    // Measured with the Pinpoint tuner (offsets in inches).
+    //offsets in inches
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
@@ -43,7 +43,6 @@ public class Constants {
         c.offsetUnits.set(DistanceUnit.INCH);
     });
 
-    // Measured with the Foresight tuner.
     public static ForesightConfig algorithmConfig = new ForesightConfig(c -> {
         Controller primaryTranslationalForward = Controller.proportional(0.3023734629664848);
         Controller secondaryTranslationalForward = Controller.proportional(0.11171891499838214);

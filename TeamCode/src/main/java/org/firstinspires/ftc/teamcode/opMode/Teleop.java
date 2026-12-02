@@ -8,10 +8,13 @@ import com.arcrobotics.ftclib.command.button.Trigger;
 import com.arcrobotics.ftclib.gamepad.GamepadEx;
 import com.arcrobotics.ftclib.gamepad.GamepadKeys;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.MecanumDrive;
 import org.firstinspires.ftc.teamcode.subsystems.Outtake;
+import org.firstinspires.ftc.teamcode.subsystems.OuttakePressure;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.RobotConstants;
 import org.firstinspires.ftc.teamcode.util.RobotHardware;
 
@@ -26,6 +29,14 @@ import org.firstinspires.ftc.teamcode.util.RobotHardware;
  *   D-pad up ..................... toggle intake + feeder in reverse (jam clear)
  *   D-pad right / left ........... outtake velocity +10 / -10 rad/s
  *   D-pad down ................... unused
+ *
+ * Second controller (gamepad2):
+ *   D-pad left / right (held) .... swivel turret
+ *   Cross ........................ center turret
+ *   D-pad up / down .............. pressure piece angle +/- step
+ *   Square ....................... pressure piece to the pollen angle
+ *   Triangle ..................... pressure piece to the nectar angle
+ *   Circle ....................... pressure piece back to rest
  */
 @TeleOp(name="TeleOpMain", group="TeleOpModes")
 public class Teleop extends CommandOpMode {
@@ -39,6 +50,10 @@ public class Teleop extends CommandOpMode {
     private MecanumDrive drivetrain;
     private Intake intake;
     private Outtake outtake;
+    private GamepadEx operator;
+    private Turret turret;
+    private OuttakePressure pressure;
+    private final ElapsedTime turretTimer = new ElapsedTime();
 
     // Toggle state. Intake and feeder: 1 = forward, -1 = reverse, 0 = off.
     private boolean outtakeOn = false;
@@ -64,9 +79,21 @@ public class Teleop extends CommandOpMode {
         }
         configureMechanisms();
 
+        operator = new GamepadEx(gamepad2);
+        if (robot.turretServo != null) {
+            turret = new Turret();
+            configureTurret();
+        }
+        if (robot.pressureServo != null) {
+            pressure = new OuttakePressure();
+            configurePressure();
+        }
+
         telemetry.addData("Drive mode", robot.imu != null ? "field-centric" : "ROBOT-CENTRIC (no imu in config)");
         telemetry.addData("Intake", intake != null ? "ready" : "not in config - controls off");
         telemetry.addData("Outtake", outtake != null ? "ready" : "not in config - controls off");
+        telemetry.addData("Turret", turret != null ? "ready (gamepad2)" : "not in config - controls off");
+        telemetry.addData("Pressure piece", pressure != null ? "ready (gamepad2)" : "not in config - controls off");
         telemetry.update();
     }
 
@@ -84,6 +111,12 @@ public class Teleop extends CommandOpMode {
         }
         telemetry.addData("Intake", dirLabel(intakeDir));
         telemetry.addData("Feeder", dirLabel(feederDir));
+        if (turret != null) {
+            telemetry.addData("Turret angle (deg)", "%.1f", turret.getAngle());
+        }
+        if (pressure != null) {
+            telemetry.addData("Pressure angle (deg)", "%.1f", pressure.getAngle());
+        }
         telemetry.update();
     }
 
@@ -142,6 +175,44 @@ public class Teleop extends CommandOpMode {
                 .whenPressed(new InstantCommand(() -> adjustOuttake(OUTTAKE_STEP)));
         driver.getGamepadButton(GamepadKeys.Button.DPAD_LEFT)
                 .whenPressed(new InstantCommand(() -> adjustOuttake(-OUTTAKE_STEP)));
+    }
+
+    // Gamepad2: hold D-pad left/right to swivel, Cross to center. The default command only
+    // runs after Play, and its first run centers the turret.
+    private void configureTurret() {
+        turret.setDefaultCommand(new RunCommand(() -> {
+            // Capped so a long first loop cannot make the turret jump.
+            double dt = Math.min(turretTimer.seconds(), 0.05);
+            turretTimer.reset();
+            int dir = (operator.getButton(GamepadKeys.Button.DPAD_RIGHT) ? 1 : 0)
+                    - (operator.getButton(GamepadKeys.Button.DPAD_LEFT) ? 1 : 0);
+            turret.moveBy(dir * RobotConstants.Turret.speed * dt);
+        }, turret));
+        // Cross on a PS4 pad is A.
+        operator.getGamepadButton(GamepadKeys.Button.A)
+                .whenPressed(new InstantCommand(turret::center));
+    }
+
+    // Gamepad2: D-pad up/down nudges the angle, Square/Triangle jump to the pollen/nectar
+    // presets, Circle goes back to rest. The default command only runs after Play and puts the
+    // piece at its start angle once, so it does not move during Init.
+    private void configurePressure() {
+        pressure.setDefaultCommand(new RunCommand(() -> {
+            if (!pressure.hasBeenCommanded()) {
+                pressure.rest();
+            }
+        }, pressure));
+        operator.getGamepadButton(GamepadKeys.Button.DPAD_UP)
+                .whenPressed(new InstantCommand(() -> pressure.moveBy(RobotConstants.Pressure.step)));
+        operator.getGamepadButton(GamepadKeys.Button.DPAD_DOWN)
+                .whenPressed(new InstantCommand(() -> pressure.moveBy(-RobotConstants.Pressure.step)));
+        // Square = X, Triangle = Y, Circle = B on a PS4 pad.
+        operator.getGamepadButton(GamepadKeys.Button.X)
+                .whenPressed(new InstantCommand(pressure::pollen));
+        operator.getGamepadButton(GamepadKeys.Button.Y)
+                .whenPressed(new InstantCommand(pressure::nectar));
+        operator.getGamepadButton(GamepadKeys.Button.B)
+                .whenPressed(new InstantCommand(pressure::rest));
     }
 
     private void adjustOuttake(double delta) {

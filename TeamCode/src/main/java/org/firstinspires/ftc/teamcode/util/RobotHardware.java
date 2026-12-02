@@ -9,6 +9,8 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.arcrobotics.ftclib.gamepad.GamepadEx;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.PwmControl;
+import com.qualcomm.robotcore.hardware.ServoImplEx;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.CRServo;
 
@@ -29,6 +31,12 @@ public class RobotHardware {
     public DcMotorEx outtakeMotor;
     public DcMotorEx feederMotor;
     public Servo outtakeServo, stopServo;
+
+    // Turret
+    public Servo turretServo;
+
+    // Pressure piece
+    public Servo pressureServo;
 
 
     public GamepadEx driver;
@@ -88,6 +96,25 @@ public class RobotHardware {
         feederMotor = hardwareMap.tryGet(DcMotorEx.class, RobotConstants.Outtake.feeder);
         if (feederMotor != null) {
             feederMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        }
+
+        // ******************* TURRET ******************* //
+        // No position is commanded here, so the turret does not move during Init.
+        turretServo = hardwareMap.tryGet(Servo.class, RobotConstants.Turret.servo);
+        if (turretServo != null) {
+            // The hub's default pulse range is narrower than the servo's, which would
+            // shrink its travel and throw off the degree math.
+            if (turretServo instanceof ServoImplEx) {
+                ((ServoImplEx) turretServo).setPwmRange(new PwmControl.PwmRange(500, 2500));
+            }
+            turretServo.setDirection(RobotConstants.Turret.direction);
+        }
+
+        // ******************* PRESSURE PIECE ******************* //
+        // Like the turret, nothing is commanded here, so it does not move during Init.
+        pressureServo = hardwareMap.tryGet(Servo.class, RobotConstants.Pressure.servo);
+        if (pressureServo != null) {
+            pressureServo.setDirection(RobotConstants.Pressure.direction);
         }
     }
 }
