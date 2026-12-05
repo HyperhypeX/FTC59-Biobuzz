@@ -104,9 +104,6 @@ public class RobotHardware {
         if (turretServo != null) {
             // The hub's default pulse range is narrower than the servo's, which would
             // shrink its travel and throw off the degree math.
-            if (turretServo instanceof ServoImplEx) {
-                ((ServoImplEx) turretServo).setPwmRange(new PwmControl.PwmRange(500, 2500));
-            }
             turretServo.setDirection(RobotConstants.Turret.direction);
         }
 

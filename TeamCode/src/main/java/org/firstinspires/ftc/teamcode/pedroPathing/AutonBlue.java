@@ -1,194 +1,162 @@
 package org.firstinspires.ftc.teamcode.pedroPathing;
 
-import static com.pedropathing.api.Paths.curve;
-import static com.pedropathing.api.Paths.line;
-import static com.pedropathing.api.Paths.path;
+import static com.pedropathing.api.Paths.*;
 
+import com.bylazar.field.Line;
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import com.pedropathing.utils.Timer;
+import com.pedropathing.ivy.Command;
+import com.pedropathing.ivy.Scheduler;
+import static com.pedropathing.ivy.Scheduler.schedule;
+import static com.pedropathing.ivy.commands.Commands.*;
+import static com.pedropathing.ivy.groups.Groups.race;
+import static com.pedropathing.ivy.groups.Groups.sequential;
+import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+import static com.pedropathing.ivy.pedro.PedroCommands.hold;
+
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Outtake;
 import org.firstinspires.ftc.teamcode.util.RobotConstants;
+import org.firstinspires.ftc.teamcode.util.RobotHardware;
 
-// @Autonomous is off on purpose: buildPaths() is still empty, so row1/pickup1/score1 are
-// null and the first case would NPE. Re-enable once the paths are actually built.
-//@Autonomous(name = "AutonBlue", group = "Autonomous")
-public class AutonBlue extends OpMode {
+@Autonomous(name = "AutoBlue", group = "Autonomous")
+
+public class AutonBlue extends LinearOpMode {
+
     private Follower follower;
-    private Timer pathTimer, actionTimer, opmodeTimer;
-    private int pathState;
+    private final RobotHardware robot = RobotHardware.getInstance();
+    private Intake intake;     // null if not in the hub config
+    private Outtake outtake;   // null if not in the hub config
 
-    // Poses
     private final PoseFactory poseFactory = PoseFactory.degrees();
-    private final Pose autonRed1 = poseFactory.of(56, 8, 90);
-    private final Pose moveToShoot = poseFactory.of(56, 36, 90);
-    private final Pose loadingWall = poseFactory.of(5, 36, 270);
-    private final Pose point3 = poseFactory.of(5, 5, 270);
-    private final Pose loadingSpot = poseFactory.of(55.6777, 36, 90);
-    private final Pose returnPose = poseFactory.of(60, 3, 90);
-    //Paths
-    private Path row1, row2, row3, pickup1, pickup2, pickup3, score, score1, score2, score3;
 
-    private Intake intake;
-    private Outtake outtake;
+    // Time limit for the drive into the intake spot. The wall can stop the robot short of the
+    // end point, and this lets the auton carry on anyway.
+    private static final double INTAKE_TIMEOUT_MS = 2000;
 
-    public void buildPaths() {
+    // How long the robot waits at the shoot position with the feeder running.
+    private static final double SHOOT_MS = 3000;
 
+    // The outtake is switched off in auto until it has been tested. Set to true to run it
+    // for the whole auto.
+    private static final boolean RUN_OUTTAKE = false;
+
+    // Poses from the Pedro Visualizer export. Heading is in degrees.
+    private final Pose start = poseFactory.of(83.9643, 138.2821, 270);
+    private final Pose shoot = poseFactory.of(83.6847, 118.7832, 270);
+    private final Pose intakeStart = poseFactory.of(133.384, 117.9181, 90);
+    private final Pose intakeEnd = poseFactory.of(135.0315, 134.7359, 90);
+    private final Pose returnShoot = poseFactory.of(83.0958, 118.4335, 270);
+    private final Pose spawnControl = poseFactory.of(132.8061, 89.6968, 0);
+    private final Pose spawn = poseFactory.of(131.6287, 43.7055, 270);
+
+    // Autonomous routine.
+    //   Intake: from leaving the shoot position until the robot is back at it.
+    //   Feeder: while shooting at the shoot position, and also during the intake drives.
+    public Command autoRoutine() {
+        return sequential(
+                // start -> shoot position
+                follow(follower, line(start, shoot).linear(start, shoot)),
+                // shoot the preloads
+                instant(() -> setFeeder(true)),
+                waitMs(SHOOT_MS),
+                instant(() -> setIntake(true)),
+                // shoot position -> front of the intake spot
+                follow(follower, line(shoot, intakeStart).linear(shoot, intakeStart)),
+                // drive into the intake spot, giving up after INTAKE_TIMEOUT_MS
+                race(
+                        follow(follower, line(intakeStart, intakeEnd).linear(intakeStart, intakeEnd)),
+                        waitMs(INTAKE_TIMEOUT_MS)),
+                // intake spot -> back to shoot
+                follow(follower, line(intakeEnd, returnShoot).linear(intakeEnd, returnShoot)),
+                // shoot what was collected: intake off, feeder keeps running
+                instant(() -> setIntake(false)),
+                waitMs(SHOOT_MS),
+                instant(() -> setFeeder(false)),
+                // shoot position -> spawn
+                follow(follower, curve(returnShoot, spawnControl, spawn).linear(returnShoot, spawn)),
+                hold(follower)
+        );
     }
 
-    public void autonomousPathUpdate() {
-        switch (pathState) {
-            case 0:
-//                follower.follow(score);
-                setPathState(1);
-                break;
-            case 1:
-                /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the scorePose's position */
-                if(!follower.isBusy()) {
-                    /* Since this is a pathChain, we can have Pedro hold the end point while we are grabbing the sample */
-                    follower.follow(row1);
-                    setPathState(2);
-                }
-                break;
-            case 2:
-                if(!follower.isBusy()) {
-                    follower.follow(pickup1);
-                    setPathState(3);
-                }
-            case 3:
-                if (follower.completion() < 0.75) {
-                    intake.setIntakeMotorVelocity(RobotConstants.Intake.intakeVelocity);
-                } else {
-                    intake.stopMotor();
-                }
-                if(!follower.isBusy()) {
-                    intake.stopMotor();
-                    follower.follow(score1);
-                    setPathState(4);
-                }
-//            case 4:
-//                /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the scorePose's position */
-//                outtake.setFeederVelocity(RobotConstants.Outtake.feederVelocity);
-//                outtake.setOuttakeVelocity(RobotConstants.Outtake.outtakeVelocity);
-//                if(!follower.isBusy() && pathTimer.milliseconds() > 2000) {
-//                    /* Since this is a pathChain, we can have Pedro hold the end point while we are grabbing the sample */
-//                    outtake.stopMotors();
-//                    follower.follow(row2);
-//                    setPathState(5);
-//                }
-//                break;
-//            case 5:
-//                if(!follower.isBusy()) {
-//                    intake.setIntakeMotorVelocity(RobotConstants.Intake.intakeVelocity);
-//                    follower.follow(pickup2);
-//                    setPathState(6);
-//                }
-//            case 6:
-//                if (follower.completion() < 0.75) {
-//                    intake.setIntakeMotorVelocity(RobotConstants.Intake.intakeVelocity);
-//                } else {
-//                    intake.stopMotor();
-//                }
-//                if(!follower.isBusy()) {
-//                    intake.stopMotor();
-//                    follower.follow(score2);
-//                    setPathState(7);
-//                }
-//            case 7:
-//                /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the scorePose's position */
-//                outtake.setFeederVelocity(RobotConstants.Outtake.feederVelocity);
-//                outtake.setOuttakeVelocity(RobotConstants.Outtake.outtakeVelocity);
-//                if(!follower.isBusy() && pathTimer.milliseconds() > 2000) {
-//                    /* Since this is a pathChain, we can have Pedro hold the end point while we are grabbing the sample */
-//                    outtake.stopMotors();
-//                    follower.follow(row3);
-//                    setPathState(8);
-//                }
-//                break;
-//            case 8:
-//                if(!follower.isBusy()) {
-//                    intake.setIntakeMotorVelocity(RobotConstants.Intake.intakeVelocity);
-//                    follower.follow(pickup3);
-//                    setPathState(9);
-//                }
-//            case 9:
-//                if (follower.completion() < 0.75) {
-//                    intake.setIntakeMotorVelocity(RobotConstants.Intake.intakeVelocity);
-//                } else {
-//                    intake.stopMotor();
-//                }
-//                if(!follower.isBusy()) {
-//                    intake.stopMotor();
-//                    follower.follow(score3);
-//                    setPathState(10);
-//                }
-            case 4:
-                /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the scorePose's position */
-                if(!follower.isBusy()) {
-                    /* Set the state to a Case we won't use or define, so it just stops running an new paths */
-                    setPathState(-1);
-                }
-                break;
+    @Override
+    public void runOpMode() {
+        Scheduler.reset();
+        try {
+            // Mechanisms first, so Pedro's own drivetrain setup is applied last.
+            robot.init(hardwareMap);
+            follower = Constants.create(hardwareMap);
+        } catch (RuntimeException e) {
+            // Usually a hardware-config mismatch (e.g. no device named "pinpoint").
+            // Show it on the Driver Station instead of crashing the OpMode.
+            telemetry.addLine("Follower init FAILED - check the hardware config:");
+            telemetry.addLine(String.valueOf(e.getMessage()));
+            telemetry.update();
+            while (!isStopRequested()) {
+                sleep(50);
+            }
+            return;
+        }
+        intake = robot.intakeMotor != null ? new Intake() : null;
+        outtake = robot.outtakeMotor != null && robot.feederMotor != null ? new Outtake() : null;
+        follower.setPose(start);
+        follower.update();
+
+        // Before Play: keep reading the Pinpoint so the pose shows on the Driver Station.
+        // Nudge the robot by hand and watch x/y to check the Pinpoint tracks correctly.
+        // (Nothing is scheduled yet, so the follower is idle and the robot will not move.)
+        while (!isStarted() && !isStopRequested()) {
+            follower.update();
+            telemetry.addLine("Ready - place robot at start pose, then press Play");
+            telemetry.addData("Intake", intake != null ? "ready" : "not in config");
+            telemetry.addData("Outtake", outtake != null ? "ready" : "not in config");
+            addPoseTelemetry();
+            telemetry.update();
+        }
+        if (isStopRequested()) return;
+        if (RUN_OUTTAKE && outtake != null) {
+            outtake.setOuttakeVelocity(RobotConstants.Outtake.outtakeVelocity);
+        }
+        schedule(autoRoutine());
+
+        while (opModeIsActive()) {
+            follower.update();
+            Scheduler.execute();
+
+            addPoseTelemetry();
+            if (outtake != null) {
+                telemetry.addData("Outtake actual (rad/s)", outtake.getOuttakeVelocity());
+            }
+
+            if (follower.currentPath() != null) {
+                telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
+                telemetry.addData("Path number", follower.pathIndex());
+            }
+
+            telemetry.update();
         }
     }
 
-    /** These change the states of the paths and actions. It will also reset the timers of the individual switches **/
-    public void setPathState(int pState) {
-        pathState = pState;
-        pathTimer.reset();
+    private void setIntake(boolean on) {
+        if (intake != null) {
+            intake.setIntakeMotorVelocity(on ? RobotConstants.Intake.intakeVelocity : 0);
+        }
     }
 
-    /** This is the main loop of the OpMode, it will run repeatedly after clicking "Play". **/
-    @Override
-    public void loop() {
-
-        // These loop the movements of the robot, these must be called continuously in order to work
-        follower.update();
-        autonomousPathUpdate();
-
-        // Feedback to Driver Hub for debugging
-        telemetry.addData("path state", pathState);
-        telemetry.addData("x", follower.pose().x());
-        telemetry.addData("y", follower.pose().y());
-        telemetry.addData("heading", follower.pose().heading());
-        telemetry.update();
+    private void setFeeder(boolean on) {
+        if (outtake != null) {
+            outtake.setFeederVelocity(on ? RobotConstants.Outtake.feederVelocity : 0);
+        }
     }
 
-    /** This method is called once at the init of the OpMode. **/
-    @Override
-    public void init() {
-        pathTimer = new Timer();
-        opmodeTimer = new Timer();
-        opmodeTimer.reset();
-
-
-        follower = Constants.create(hardwareMap);
-        buildPaths();
-        follower.setPose(autonRed1);
-
-        intake = new Intake();
-        outtake = new Outtake();
+    private void addPoseTelemetry() {
+        telemetry.addData("x (in)", "%.2f", follower.pose().x());
+        telemetry.addData("y (in)", "%.2f", follower.pose().y());
+        telemetry.addData("heading (deg)", "%.1f", Math.toDegrees(follower.pose().heading()));
     }
-
-    /** This method is called continuously after Init while waiting for "play". **/
-    @Override
-    public void init_loop() {}
-
-    /** This method is called once at the start of the OpMode.
-     * It runs all the setup actions, including building paths and starting the path system **/
-    @Override
-    public void start() {
-        opmodeTimer.reset();
-        setPathState(0);
-    }
-
-    /** We do not use this because everything should automatically disable **/
-    @Override
-    public void stop() {}
 }

@@ -8,47 +8,48 @@ import org.firstinspires.ftc.teamcode.util.RobotHardware;
 
 /**
  * Servo-angled 3D-printed piece that changes how hard the game piece (pollen or nectar) is
- * pressed. The angle is set by hand for now (see Teleop, gamepad2).
+ * pressed. The position is set by hand for now (see Teleop, gamepad2).
  *
- * Everything that wants to move the piece goes through {@link #setAngle(double)}, so a
+ * Everything that wants to move the piece goes through {@link #setPosition(double)}, so a
  * sensor or an RPM-based rule can call it later without touching the servo code.
  *
- * The servo has no feedback, so the angle is the commanded one, not a measured one.
+ * The servo has no feedback, so the position is the commanded one, not a measured one.
  */
 public class OuttakePressure implements Subsystem {
     private final RobotHardware robot;
-    private double angle = RobotConstants.Pressure.startAngle;
+    private double position = RobotConstants.Pressure.startPosition;
     private boolean commanded = false;
 
     public OuttakePressure() {
         robot = RobotHardware.getInstance();
     }
 
-    /** Command an absolute angle in degrees, clamped to [minAngle, maxAngle]. */
-    public void setAngle(double degrees) {
-        angle = Range.clip(degrees, RobotConstants.Pressure.minAngle, RobotConstants.Pressure.maxAngle);
-        robot.pressureServo.setPosition(Range.clip(angle / RobotConstants.Pressure.servoRange, 0, 1));
+    /** Command a servo position, clamped to [minPosition, maxPosition]. */
+    public void setPosition(double target) {
+        position = Range.clip(target, RobotConstants.Pressure.minPosition,
+                RobotConstants.Pressure.maxPosition);
+        robot.pressureServo.setPosition(position);
         commanded = true;
     }
 
-    public void moveBy(double degrees) {
-        setAngle(angle + degrees);
+    public void moveBy(double delta) {
+        setPosition(position + delta);
     }
 
     public void rest() {
-        setAngle(RobotConstants.Pressure.startAngle);
+        setPosition(RobotConstants.Pressure.startPosition);
     }
 
     public void pollen() {
-        setAngle(RobotConstants.Pressure.pollenAngle);
+        setPosition(RobotConstants.Pressure.pollenPosition);
     }
 
     public void nectar() {
-        setAngle(RobotConstants.Pressure.nectarAngle);
+        setPosition(RobotConstants.Pressure.nectarPosition);
     }
 
-    public double getAngle() {
-        return angle;
+    public double getPosition() {
+        return position;
     }
 
     /** False until the first command, so nothing moves before Play. */

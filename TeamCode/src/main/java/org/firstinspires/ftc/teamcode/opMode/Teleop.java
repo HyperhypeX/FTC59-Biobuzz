@@ -33,17 +33,17 @@ import org.firstinspires.ftc.teamcode.util.RobotHardware;
  * Second controller (gamepad2):
  *   D-pad left / right (held) .... swivel turret
  *   Cross ........................ center turret
- *   D-pad up / down .............. pressure piece angle +/- step
- *   Square ....................... pressure piece to the pollen angle
- *   Triangle ..................... pressure piece to the nectar angle
+ *   D-pad up / down .............. pressure piece position +/- step
+ *   Square ....................... pressure piece to the pollen position
+ *   Triangle ..................... pressure piece to the nectar position
  *   Circle ....................... pressure piece back to rest
  */
 @TeleOp(name="TeleOpMain", group="TeleOpModes")
 public class Teleop extends CommandOpMode {
     private static final double STICK_DEADBAND = 0.15;
     private static final double TRIGGER_THRESHOLD = 0.3;
-    private static final double OUTTAKE_STEP = 10;      // rad/s per D-pad press
-    private static final double OUTTAKE_MAX = 628;      // ~6000 RPM free speed in rad/s
+    private static final double OUTTAKE_STEP = 0.1;      // rad/s per D-pad press
+    private static final double OUTTAKE_MAX = 6;      // ~6000 RPM free speed in rad/s
 
     private final RobotHardware robot = RobotHardware.getInstance();
     private GamepadEx driver;
@@ -94,12 +94,14 @@ public class Teleop extends CommandOpMode {
         telemetry.addData("Outtake", outtake != null ? "ready" : "not in config - controls off");
         telemetry.addData("Turret", turret != null ? "ready (gamepad2)" : "not in config - controls off");
         telemetry.addData("Pressure piece", pressure != null ? "ready (gamepad2)" : "not in config - controls off");
+        addServoWarning();
         telemetry.update();
     }
 
     @Override
     public void run() {
         super.run();
+        addServoWarning();
         if (robot.imu != null) {
             telemetry.addData("IMU heading (deg)", "%.1f",
                     robot.imu.getRobotYawPitchRollAngles().getYaw(org.firstinspires.ftc.robotcore.external.navigation.AngleUnit.DEGREES));
@@ -109,13 +111,14 @@ public class Teleop extends CommandOpMode {
         if (outtake != null) {
             telemetry.addData("Outtake actual (rad/s)", outtake.getOuttakeVelocity());
         }
+        addDiagnostics();
         telemetry.addData("Intake", dirLabel(intakeDir));
         telemetry.addData("Feeder", dirLabel(feederDir));
         if (turret != null) {
-            telemetry.addData("Turret angle (deg)", "%.1f", turret.getAngle());
+            telemetry.addData("Turret position", "%.2f", turret.getPosition());
         }
         if (pressure != null) {
-            telemetry.addData("Pressure angle (deg)", "%.1f", pressure.getAngle());
+            telemetry.addData("Pressure position", "%.2f", pressure.getPosition());
         }
         telemetry.update();
     }
@@ -193,9 +196,9 @@ public class Teleop extends CommandOpMode {
                 .whenPressed(new InstantCommand(turret::center));
     }
 
-    // Gamepad2: D-pad up/down nudges the angle, Square/Triangle jump to the pollen/nectar
+    // Gamepad2: D-pad up/down nudges the position, Square/Triangle jump to the pollen/nectar
     // presets, Circle goes back to rest. The default command only runs after Play and puts the
-    // piece at its start angle once, so it does not move during Init.
+    // piece at its start position once, so it does not move during Init.
     private void configurePressure() {
         pressure.setDefaultCommand(new RunCommand(() -> {
             if (!pressure.hasBeenCommanded()) {
@@ -213,6 +216,36 @@ public class Teleop extends CommandOpMode {
                 .whenPressed(new InstantCommand(pressure::nectar));
         operator.getGamepadButton(GamepadKeys.Button.B)
                 .whenPressed(new InstantCommand(pressure::rest));
+    }
+
+    // Shown during Init and while running. "Detected" means the name is in the active hub
+    // config: a servo has no feedback, so an unplugged one cannot be spotted from code.
+    private void addServoWarning() {
+        if (robot.turretServo == null) {
+            telemetry.addData("WARNING", "servo not detected: " + RobotConstants.Turret.servo);
+        }
+        if (robot.pressureServo == null) {
+            telemetry.addData("WARNING", "servo not detected: " + RobotConstants.Pressure.servo);
+        }
+    }
+
+    // Temporary diagnostics for "servos don't move" and "outtake speed never changes".
+    private void addDiagnostics() {
+        // id -1 means the Driver Station has no controller assigned as gamepad2.
+        telemetry.addData("Gamepad2", gamepad2.getGamepadId() == -1
+                ? "NOT ASSIGNED - press Options + Circle on it" : "assigned");
+        telemetry.addData("Gamepad2 dpad U/D/L/R", "%b %b %b %b",
+                gamepad2.dpad_up, gamepad2.dpad_down, gamepad2.dpad_left, gamepad2.dpad_right);
+        if (robot.outtakeMotor != null) {
+            // The motor type picked in the hub config decides how rad/s becomes encoder ticks.
+            telemetry.addData("Outtake motor type", "%s (%.0f ticks/rev, %.0f RPM max)",
+                    robot.outtakeMotor.getMotorType().getName(),
+                    robot.outtakeMotor.getMotorType().getTicksPerRev(),
+                    robot.outtakeMotor.getMotorType().getMaxRPM());
+            // Raw encoder speed, independent of the motor type. 0 while spinning = no encoder.
+            telemetry.addData("Outtake encoder (ticks/s)", "%.0f", robot.outtakeMotor.getVelocity());
+            telemetry.addData("Outtake power", "%.2f", robot.outtakeMotor.getPower());
+        }
     }
 
     private void adjustOuttake(double delta) {

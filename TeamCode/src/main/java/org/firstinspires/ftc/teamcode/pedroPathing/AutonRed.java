@@ -11,6 +11,7 @@ import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.*;
+import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import static com.pedropathing.ivy.pedro.PedroCommands.hold;
@@ -18,32 +19,67 @@ import static com.pedropathing.ivy.pedro.PedroCommands.hold;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
+import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Outtake;
+import org.firstinspires.ftc.teamcode.util.RobotConstants;
+import org.firstinspires.ftc.teamcode.util.RobotHardware;
+
 @Autonomous(name = "AutoRed", group = "Autonomous")
 
 public class AutonRed extends LinearOpMode {
 
     private Follower follower;
+    private final RobotHardware robot = RobotHardware.getInstance();
+    private Intake intake;     // null if not in the hub config
+    private Outtake outtake;   // null if not in the hub config
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    // Poses from the Pedro Visualizer export. Heading is in degrees.
-    private final Pose shootPos = poseFactory.of(56.0258, 2, 90);
-    private final Pose flower = poseFactory.of(10, 46.3454, 180);
-    private final Pose flowerControl = poseFactory.of(45.3203, 42.5094, 0);
-    private final Pose flowerToShootControl = poseFactory.of(29, 40, 0);
-    private final Pose shootPos2 = poseFactory.of(56.9676, 0.8788, 90);
-    private final Pose secondShoot = poseFactory.of(57.74, 132.97, 270);
-    private final Pose secondShootControl = poseFactory.of(93.96, 59.0467, 0);
+    // Time limit for the drive into the intake spot. The wall can stop the robot short of the
+    // end point, and this lets the auton carry on anyway.
+    private static final double INTAKE_TIMEOUT_MS = 2000;
 
-    // Autonomous routine. Paths only for now: no intake/outtake/feeder actions yet.
+    // How long the robot waits at the shoot position with the feeder running.
+    private static final double SHOOT_MS = 3000;
+
+    // The outtake is switched off in auto until it has been tested. Set to true to run it
+    // for the whole auto.
+    private static final boolean RUN_OUTTAKE = false;
+
+    // Poses from the Pedro Visualizer export. Heading is in degrees.
+    private final Pose start = poseFactory.of(56.0715, 8, 90);
+    private final Pose shoot = poseFactory.of(55.9957, 23.9839, 90);
+    private final Pose intakeStart = poseFactory.of(8.959, 24.8677, 270);
+    private final Pose intakeEnd = poseFactory.of(5.2008, 3.5917, 270);
+    private final Pose returnShoot = poseFactory.of(58.1235, 23.5766, 90);
+    private final Pose spawnControl = poseFactory.of(14.78, 43.965, 0);
+    private final Pose spawn = poseFactory.of(8.0648, 95.702, 0);
+
+    // Autonomous routine.
+    //   Intake: from leaving the shoot position until the robot is back at it.
+    //   Feeder: while shooting at the shoot position, and also during the intake drives.
     public Command autoRoutine() {
         return sequential(
-                // shootPos -> flower
-                follow(follower, curve(shootPos, flowerControl, flower).linear(shootPos, flower)),
-                // flower -> back to the shoot position
-                follow(follower, curve(flower, flowerToShootControl, shootPos2).linear(flower, shootPos2)),
-                // shoot position -> second shoot spot
-                follow(follower, curve(shootPos2, secondShootControl, secondShoot).linear(shootPos2, secondShoot)),
+                // start -> shoot position
+                follow(follower, line(start, shoot).linear(start, shoot)),
+                // shoot the preloads
+                instant(() -> setFeeder(true)),
+                waitMs(SHOOT_MS),
+                instant(() -> setIntake(true)),
+                // shoot position -> front of the intake spot
+                follow(follower, line(shoot, intakeStart).linear(shoot, intakeStart)),
+                // drive into the intake spot, giving up after INTAKE_TIMEOUT_MS
+                race(
+                        follow(follower, line(intakeStart, intakeEnd).linear(intakeStart, intakeEnd)),
+                        waitMs(INTAKE_TIMEOUT_MS)),
+                // intake spot -> back to shoot
+                follow(follower, line(intakeEnd, returnShoot).linear(intakeEnd, returnShoot)),
+                // shoot what was collected: intake off, feeder keeps running
+                instant(() -> setIntake(false)),
+                waitMs(SHOOT_MS),
+                instant(() -> setFeeder(false)),
+                // shoot position -> spawn, turning from 90 to 0 gradually along the curve
+                follow(follower, curve(returnShoot, spawnControl, spawn).linear(returnShoot, spawn)),
                 hold(follower)
         );
     }
@@ -52,6 +88,8 @@ public class AutonRed extends LinearOpMode {
     public void runOpMode() {
         Scheduler.reset();
         try {
+            // Mechanisms first, so Pedro's own drivetrain setup is applied last.
+            robot.init(hardwareMap);
             follower = Constants.create(hardwareMap);
         } catch (RuntimeException e) {
             // Usually a hardware-config mismatch (e.g. no device named "pinpoint").
@@ -64,7 +102,9 @@ public class AutonRed extends LinearOpMode {
             }
             return;
         }
-        follower.setPose(shootPos);
+        intake = robot.intakeMotor != null ? new Intake() : null;
+        outtake = robot.outtakeMotor != null && robot.feederMotor != null ? new Outtake() : null;
+        follower.setPose(start);
         follower.update();
 
         // Before Play: keep reading the Pinpoint so the pose shows on the Driver Station.
@@ -73,10 +113,15 @@ public class AutonRed extends LinearOpMode {
         while (!isStarted() && !isStopRequested()) {
             follower.update();
             telemetry.addLine("Ready - place robot at start pose, then press Play");
+            telemetry.addData("Intake", intake != null ? "ready" : "not in config");
+            telemetry.addData("Outtake", outtake != null ? "ready" : "not in config");
             addPoseTelemetry();
             telemetry.update();
         }
         if (isStopRequested()) return;
+        if (RUN_OUTTAKE && outtake != null) {
+            outtake.setOuttakeVelocity(RobotConstants.Outtake.outtakeVelocity);
+        }
         schedule(autoRoutine());
 
         while (opModeIsActive()) {
@@ -84,6 +129,9 @@ public class AutonRed extends LinearOpMode {
             Scheduler.execute();
 
             addPoseTelemetry();
+            if (outtake != null) {
+                telemetry.addData("Outtake actual (rad/s)", outtake.getOuttakeVelocity());
+            }
 
             if (follower.currentPath() != null) {
                 telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
@@ -91,6 +139,18 @@ public class AutonRed extends LinearOpMode {
             }
 
             telemetry.update();
+        }
+    }
+
+    private void setIntake(boolean on) {
+        if (intake != null) {
+            intake.setIntakeMotorVelocity(on ? RobotConstants.Intake.intakeVelocity : 0);
+        }
+    }
+
+    private void setFeeder(boolean on) {
+        if (outtake != null) {
+            outtake.setFeederVelocity(on ? RobotConstants.Outtake.feederVelocity : 0);
         }
     }
 

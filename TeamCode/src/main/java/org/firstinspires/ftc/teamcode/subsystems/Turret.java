@@ -7,38 +7,33 @@ import org.firstinspires.ftc.teamcode.util.RobotHardware;
 
 /**
  * Swivel turret on a goBILDA Dual Mode servo in POSITIONAL (standard) mode.
- * Angles are turret degrees: 0 = centered, positive = turned right.
- * The servo has no feedback, so the angle is the commanded one, not a measured one.
+ * Positions are raw servo positions (0..1).
+ * The servo has no feedback, so the position is the commanded one, not a measured one.
  */
 public class Turret implements Subsystem {
     private final RobotHardware robot;
-    private double angle = 0;
+    private double position = RobotConstants.Turret.centerPosition;
 
     public Turret() {
         robot = RobotHardware.getInstance();
     }
 
-    /** Turn by this many degrees, stopping at the soft limits. */
-    public void moveBy(double degrees) {
-        setAngle(angle + degrees);
+    /** Move by this much, stopping at the limits. */
+    public void moveBy(double delta) {
+        setPosition(position + delta);
     }
 
     public void center() {
-        setAngle(0);
+        setPosition(RobotConstants.Turret.centerPosition);
     }
 
-    /** Command an absolute turret angle, clamped to +/- maxAngle. */
-    public void setAngle(double degrees) {
-        double max = RobotConstants.Turret.maxAngle;
-        angle = Range.clip(degrees, -max, max);
-
-        double servoDegrees = angle * RobotConstants.Turret.gearRatio;
-        double position = RobotConstants.Turret.centerPosition
-                + servoDegrees / RobotConstants.Turret.servoRange;
-        robot.turretServo.setPosition(Range.clip(position, 0, 1));
+    public void setPosition(double target) {
+        position = Range.clip(target, RobotConstants.Turret.minPosition,
+                RobotConstants.Turret.maxPosition);
+        robot.turretServo.setPosition(position);
     }
 
-    public double getAngle() {
-        return angle;
+    public double getPosition() {
+        return position;
     }
 }
