@@ -80,7 +80,7 @@ public class AutonBlue extends LinearOpMode {
                 instant(() -> setFeeder(false)),
                 // shoot position -> spawn
                 follow(follower, curve(returnShoot, spawnControl, spawn).linear(returnShoot, spawn)),
-                hold(follower)
+                hold(follower, spawn)
         );
     }
 

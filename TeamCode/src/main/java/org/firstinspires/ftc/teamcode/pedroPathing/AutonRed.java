@@ -80,7 +80,7 @@ public class AutonRed extends LinearOpMode {
                 instant(() -> setFeeder(false)),
                 // shoot position -> spawn, turning from 90 to 0 gradually along the curve
                 follow(follower, curve(returnShoot, spawnControl, spawn).linear(returnShoot, spawn)),
-                hold(follower)
+                hold(follower, spawn)
         );
     }
 

@@ -53,14 +53,17 @@ public class RobotConstants {
         public static String servo = "pressureServo";
         // Flip this if D-pad up moves the piece the wrong way.
         public static Servo.Direction direction = Servo.Direction.FORWARD;
+        // The positions below are measured from the servo's middle: 0 = middle, and they can
+        // run from -0.5 to 0.5. This is the raw servo position that counts as the middle.
+        public static double centerPosition = -0.7;
         // Where the piece sits at Play, and the limits it may never go past.
-        public static double startPosition = 0.4;
-        public static double minPosition = 0;
-        public static double maxPosition = 0.5;
+        public static double startPosition = -0.4;
+        public static double minPosition = -1;
+        public static double maxPosition = -0.4;
         // Position change per D-pad press.
-        public static double step = 0.03;
+        public static double step = 0.025;
         // Presets for each game piece.
-        public static double pollenPosition = 0.40;
-        public static double nectarPosition = 0.80;
+        public static double pollenPosition = -0.4;
+        public static double nectarPosition = -0.6;
     }
 }

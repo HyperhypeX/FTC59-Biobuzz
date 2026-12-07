@@ -21,7 +21,8 @@ import org.firstinspires.ftc.teamcode.util.RobotHardware;
 /**
  * Controls (PS4 names):
  *   Left stick / right stick X ... drive / turn (field-centric when an IMU is configured)
- *   Options (Start) .............. reset field-centric heading
+ *   Options (Start) .............. reset heading (point the robot away from you first)
+ *   During Init, D-pad left/right  pick which way the robot is facing, as you see it (Away = red, Towards = Blue I think)
  *   R2 ........................... toggle outtake at the set velocity
  *   L2 ........................... toggle intake
  *   L1 ........................... toggle feeder
@@ -29,11 +30,11 @@ import org.firstinspires.ftc.teamcode.util.RobotHardware;
  *   D-pad up ..................... toggle intake + feeder in reverse (jam clear)
  *   D-pad right / left ........... outtake velocity +10 / -10 rad/s
  *   D-pad down ................... unused
+ *   L3 / R3 (rear paddles) ....... pressure piece position - / + step
  *
  * Second controller (gamepad2):
  *   D-pad left / right (held) .... swivel turret
  *   Cross ........................ center turret
- *   D-pad up / down .............. pressure piece position +/- step
  *   Square ....................... pressure piece to the pollen position
  *   Triangle ..................... pressure piece to the nectar position
  *   Circle ....................... pressure piece back to rest
@@ -44,6 +45,12 @@ public class Teleop extends CommandOpMode {
     private static final double TRIGGER_THRESHOLD = 0.3;
     private static final double OUTTAKE_STEP = 0.1;      // rad/s per D-pad press
     private static final double OUTTAKE_MAX = 6;      // ~6000 RPM free speed in rad/s
+
+    // Robot facing as seen from the driver station, and the matching heading offsets
+    // (degrees, counter-clockwise positive). Remembered until the app restarts.
+    private static final String[] FACING_NAMES = {"AWAY from you", "your RIGHT", "TOWARD you", "your LEFT"};
+    private static final double[] FACING_OFFSETS = {0, -90, 180, 90};
+    private static int facing = 0;
 
     private final RobotHardware robot = RobotHardware.getInstance();
     private GamepadEx driver;
@@ -89,11 +96,41 @@ public class Teleop extends CommandOpMode {
             configurePressure();
         }
 
+        addInitTelemetry();
+        if (robot.imu != null) {
+            chooseFacing();
+        }
+    }
+
+    // Runs during Init until Play: D-pad left/right on gamepad1 sets how the robot is facing,
+    // so that driving is relative to where the team stands instead of the robot's start.
+    private void chooseFacing() {
+        applyFacing();
+        while (!isStarted() && !isStopRequested()) {
+            int change = (gamepad1.dpadRightWasPressed() ? 1 : 0)
+                    - (gamepad1.dpadLeftWasPressed() ? 1 : 0);
+            if (change != 0) {
+                facing = (facing + change + FACING_NAMES.length) % FACING_NAMES.length;
+                applyFacing();
+            }
+            addInitTelemetry();
+            sleep(50);
+        }
+    }
+
+    private void applyFacing() {
+        drivetrain.setHeadingOffset(Math.toRadians(FACING_OFFSETS[facing]));
+    }
+
+    private void addInitTelemetry() {
+        if (robot.imu != null) {
+            telemetry.addData("ROBOT IS FACING", FACING_NAMES[facing] + "  (D-pad left/right)");
+        }
         telemetry.addData("Drive mode", robot.imu != null ? "field-centric" : "ROBOT-CENTRIC (no imu in config)");
         telemetry.addData("Intake", intake != null ? "ready" : "not in config - controls off");
         telemetry.addData("Outtake", outtake != null ? "ready" : "not in config - controls off");
         telemetry.addData("Turret", turret != null ? "ready (gamepad2)" : "not in config - controls off");
-        telemetry.addData("Pressure piece", pressure != null ? "ready (gamepad2)" : "not in config - controls off");
+        telemetry.addData("Pressure piece", pressure != null ? "ready (L3/R3, presets on gamepad2)" : "not in config - controls off");
         addServoWarning();
         telemetry.update();
     }
@@ -118,7 +155,7 @@ public class Teleop extends CommandOpMode {
             telemetry.addData("Turret position", "%.2f", turret.getPosition());
         }
         if (pressure != null) {
-            telemetry.addData("Pressure position", "%.2f", pressure.getPosition());
+            telemetry.addData("Pressure position", "%.3f", pressure.getPosition());
         }
         telemetry.update();
     }
@@ -130,8 +167,13 @@ public class Teleop extends CommandOpMode {
                 deadband(driver.getLeftX()),
                 deadband(driver.getRightX())), drivetrain));
         if (robot.imu != null) {
+            // Reset with the robot pointing away from the driver.
             driver.getGamepadButton(GamepadKeys.Button.START).whenPressed(
-                    new InstantCommand(() -> robot.imu.resetYaw()));
+                    new InstantCommand(() -> {
+                        robot.imu.resetYaw();
+                        facing = 0;
+                        applyFacing();
+                    }));
         }
     }
 
@@ -196,7 +238,8 @@ public class Teleop extends CommandOpMode {
                 .whenPressed(new InstantCommand(turret::center));
     }
 
-    // Gamepad2: D-pad up/down nudges the position, Square/Triangle jump to the pollen/nectar
+    // Gamepad1: L3 / R3 (map the rear paddles to them) nudge the position down / up.
+    // Gamepad2: Square/Triangle jump to the pollen/nectar
     // presets, Circle goes back to rest. The default command only runs after Play and puts the
     // piece at its start position once, so it does not move during Init.
     private void configurePressure() {
@@ -205,9 +248,9 @@ public class Teleop extends CommandOpMode {
                 pressure.rest();
             }
         }, pressure));
-        operator.getGamepadButton(GamepadKeys.Button.DPAD_UP)
+        driver.getGamepadButton(GamepadKeys.Button.RIGHT_STICK_BUTTON)
                 .whenPressed(new InstantCommand(() -> pressure.moveBy(RobotConstants.Pressure.step)));
-        operator.getGamepadButton(GamepadKeys.Button.DPAD_DOWN)
+        driver.getGamepadButton(GamepadKeys.Button.LEFT_STICK_BUTTON)
                 .whenPressed(new InstantCommand(() -> pressure.moveBy(-RobotConstants.Pressure.step)));
         // Square = X, Triangle = Y, Circle = B on a PS4 pad.
         operator.getGamepadButton(GamepadKeys.Button.X)

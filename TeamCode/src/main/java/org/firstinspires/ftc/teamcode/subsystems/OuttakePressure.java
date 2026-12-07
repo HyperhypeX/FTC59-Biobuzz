@@ -24,11 +24,12 @@ public class OuttakePressure implements Subsystem {
         robot = RobotHardware.getInstance();
     }
 
-    /** Command a servo position, clamped to [minPosition, maxPosition]. */
+    /** Command a position relative to the middle, clamped to [minPosition, maxPosition]. */
     public void setPosition(double target) {
         position = Range.clip(target, RobotConstants.Pressure.minPosition,
                 RobotConstants.Pressure.maxPosition);
-        robot.pressureServo.setPosition(position);
+        robot.pressureServo.setPosition(
+                Range.clip(RobotConstants.Pressure.centerPosition + position, 0, 1));
         commanded = true;
     }
 

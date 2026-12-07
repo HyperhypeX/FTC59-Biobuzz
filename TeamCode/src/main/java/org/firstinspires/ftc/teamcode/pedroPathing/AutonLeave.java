@@ -41,19 +41,17 @@ public class AutonLeave extends LinearOpMode {
     }
 
     // 0 = case 1, 1 = case 2, 2 = case 3, 3 = case 4
-    private static int selected = 0;
+    private static int selected = 1;
 
     private static final PoseFactory POSES = PoseFactory.degrees();
 
-    // Poses from the Pedro Visualizer export: x, y, heading in degrees.
+    // Positions from the Pedro Visualizer export: x, y, heading in degrees.
+    // A start heading is the way the robot sits; a home heading is the way it ends up.
     private static final Pose redStartOne = POSES.of(8.3091, 77.1824, 0);
+    private static final Pose redStartTwo = POSES.of(62.2582, 138.6325, 270);
     private static final Pose redHome = POSES.of(9.915, 94.711, 0);
-    // The headings below are estimates (mirrored from Red and the earlier autons), replacing
-    // the exported ones, which were just the direction of the line from the previous point.
-    // Check them on the field.
-    private static final Pose redStartTwo = POSES.of(57.0136, 4.7542, 90);
-    private static final Pose blueStartTwo = POSES.of(135.001, 70.6023, 180);
-    private static final Pose blueStartOne = POSES.of(94.378, 134.5268, 270);
+    private static final Pose blueStartOne = POSES.of(136.6523, 70.5642, 180);
+    private static final Pose blueStartTwo = POSES.of(81.6189, 3.2737, 90);
     private static final Pose blueSpawn = POSES.of(131.1608, 44.9019, 180);
 
     // The last value is the safety switch: a case set to false will not move the robot.
@@ -127,7 +125,7 @@ public class AutonLeave extends LinearOpMode {
                 : curve(c.start, c.control, c.home).linear(c.start, c.home);
         return sequential(
                 follow(follower, path),
-                hold(follower));
+                hold(follower, c.home));
     }
 
     // Tells the follower where the robot is sitting for the selected case.

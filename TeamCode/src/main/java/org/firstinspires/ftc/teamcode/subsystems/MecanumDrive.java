@@ -16,6 +16,8 @@ public class MecanumDrive implements Subsystem {
     private RobotHardware robot;
     private double leftFrontPower, leftRearPower, rightFrontPower, rightRearPower, heading;
     private boolean slowmode;
+    // Added to the IMU yaw so that "stick forward" means "away from the driver".
+    private double headingOffset = 0;
 
     private Pose pose;
 
@@ -55,11 +57,17 @@ public class MecanumDrive implements Subsystem {
         robot.rightRear.setPower(0);
     }
 
+    /** Which way the robot faced, as seen by the driver, when the IMU yaw was zero.
+     *  Radians, counter-clockwise positive: 0 = away, +PI/2 = left. */
+    public void setHeadingOffset(double radians) {
+        headingOffset = radians;
+    }
+
     public void drive(double ly, double lx, double rx) {
         // No IMU in the config means no field-centric frame, so fall back to robot-centric.
         heading = robot.imu == null
                 ? 0
-                : robot.imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS);
+                : robot.imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS) + headingOffset;
         double rotX = lx * Math.cos(-heading) - ly * Math.sin(-heading);
         double rotY = lx * Math.sin(-heading) + ly * Math.cos(-heading);
 
