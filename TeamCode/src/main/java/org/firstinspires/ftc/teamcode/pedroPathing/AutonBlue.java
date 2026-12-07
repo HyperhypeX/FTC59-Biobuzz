@@ -37,7 +37,11 @@ public class AutonBlue extends LinearOpMode {
 
     // Time limit for the drive into the intake spot. The wall can stop the robot short of the
     // end point, and this lets the auton carry on anyway.
-    private static final double INTAKE_TIMEOUT_MS = 2000;
+    private static final double INTAKE_TIMEOUT_MS = 4000;
+
+    // Extra time spent at the intake spot, with the intake still running, before driving back.
+    // 0 = no stop; 1000 = one second.
+    private static final double INTAKE_PAUSE_MS = 0;
 
     // How long the robot waits at the shoot position with the feeder running.
     private static final double SHOOT_MS = 3000;
@@ -47,12 +51,14 @@ public class AutonBlue extends LinearOpMode {
     private static final boolean RUN_OUTTAKE = false;
 
     // Poses from the Pedro Visualizer export. Heading is in degrees.
-    private final Pose start = poseFactory.of(83.9643, 138.2821, 270);
-    private final Pose shoot = poseFactory.of(83.6847, 118.7832, 270);
-    private final Pose intakeStart = poseFactory.of(133.384, 117.9181, 90);
-    private final Pose intakeEnd = poseFactory.of(135.0315, 134.7359, 90);
-    private final Pose returnShoot = poseFactory.of(83.0958, 118.4335, 270);
-    private final Pose spawnControl = poseFactory.of(132.8061, 89.6968, 0);
+    private final Pose start = poseFactory.of(84.4893, 138.2821, 270);
+    private final Pose shoot = poseFactory.of(84.7833, 101.96, 270);
+    private final Pose intakeStart = poseFactory.of(84.7833, 101.96, 90);
+    private final Pose intakeControl = poseFactory.of(127.4299, 87.4998, 0);
+    private final Pose intakeEnd = poseFactory.of(135.8935, 137.5088, 90);
+    private final Pose returnControl = poseFactory.of(107.3271, 126.4344, 0);
+    private final Pose returnShoot = poseFactory.of(84.0824, 101.7384, 270);
+    private final Pose spawnControl = poseFactory.of(138.855, 96.7196, 0);
     private final Pose spawn = poseFactory.of(131.6287, 43.7055, 270);
 
     // Autonomous routine.
@@ -66,14 +72,15 @@ public class AutonBlue extends LinearOpMode {
                 instant(() -> setFeeder(true)),
                 waitMs(SHOOT_MS),
                 instant(() -> setIntake(true)),
-                // shoot position -> front of the intake spot
-                follow(follower, line(shoot, intakeStart).linear(shoot, intakeStart)),
-                // drive into the intake spot, giving up after INTAKE_TIMEOUT_MS
+                // curve into the intake spot, giving up after INTAKE_TIMEOUT_MS
                 race(
-                        follow(follower, line(intakeStart, intakeEnd).linear(intakeStart, intakeEnd)),
+                        follow(follower, curve(intakeStart, intakeControl, intakeEnd)
+                                .linear(intakeStart, intakeEnd)),
                         waitMs(INTAKE_TIMEOUT_MS)),
+                waitMs(INTAKE_PAUSE_MS),
                 // intake spot -> back to shoot
-                follow(follower, line(intakeEnd, returnShoot).linear(intakeEnd, returnShoot)),
+                follow(follower, curve(intakeEnd, returnControl, returnShoot)
+                        .linear(intakeEnd, returnShoot)),
                 // shoot what was collected: intake off, feeder keeps running
                 instant(() -> setIntake(false)),
                 waitMs(SHOOT_MS),

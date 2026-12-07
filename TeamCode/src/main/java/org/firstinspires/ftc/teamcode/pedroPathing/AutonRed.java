@@ -37,7 +37,11 @@ public class AutonRed extends LinearOpMode {
 
     // Time limit for the drive into the intake spot. The wall can stop the robot short of the
     // end point, and this lets the auton carry on anyway.
-    private static final double INTAKE_TIMEOUT_MS = 2000;
+    private static final double INTAKE_TIMEOUT_MS = 4000;
+
+    // Extra time spent at the intake spot, with the intake still running, before driving back.
+    // 0 = no stop; 1000 = one second.
+    private static final double INTAKE_PAUSE_MS = 0;
 
     // How long the robot waits at the shoot position with the feeder running.
     private static final double SHOOT_MS = 3000;
@@ -48,12 +52,14 @@ public class AutonRed extends LinearOpMode {
 
     // Poses from the Pedro Visualizer export. Heading is in degrees.
     private final Pose start = poseFactory.of(56.0715, 8, 90);
-    private final Pose shoot = poseFactory.of(55.9957, 23.9839, 90);
-    private final Pose intakeStart = poseFactory.of(8.959, 24.8677, 270);
+    private final Pose shoot = poseFactory.of(56.38, 36.0264, 90);
+    private final Pose intakeStart = poseFactory.of(56.38, 36.0264, 270);
+    private final Pose intakeControl = poseFactory.of(11.3108, 33.9912, 0);
     private final Pose intakeEnd = poseFactory.of(5.2008, 3.5917, 270);
-    private final Pose returnShoot = poseFactory.of(58.1235, 23.5766, 90);
-    private final Pose spawnControl = poseFactory.of(14.78, 43.965, 0);
-    private final Pose spawn = poseFactory.of(8.0648, 95.702, 0);
+    private final Pose returnControl = poseFactory.of(52.4281, 17.6557, 0);
+    private final Pose returnShoot = poseFactory.of(55.7141, 35.6306, 90);
+    private final Pose spawnControl = poseFactory.of(17.3867, 20.666, 0);
+    private final Pose spawn = poseFactory.of(9.0906, 94.9196, 0);
 
     // Autonomous routine.
     //   Intake: from leaving the shoot position until the robot is back at it.
@@ -66,14 +72,15 @@ public class AutonRed extends LinearOpMode {
                 instant(() -> setFeeder(true)),
                 waitMs(SHOOT_MS),
                 instant(() -> setIntake(true)),
-                // shoot position -> front of the intake spot
-                follow(follower, line(shoot, intakeStart).linear(shoot, intakeStart)),
-                // drive into the intake spot, giving up after INTAKE_TIMEOUT_MS
+                // curve into the intake spot, giving up after INTAKE_TIMEOUT_MS
                 race(
-                        follow(follower, line(intakeStart, intakeEnd).linear(intakeStart, intakeEnd)),
+                        follow(follower, curve(intakeStart, intakeControl, intakeEnd)
+                                .linear(intakeStart, intakeEnd)),
                         waitMs(INTAKE_TIMEOUT_MS)),
+                waitMs(INTAKE_PAUSE_MS),
                 // intake spot -> back to shoot
-                follow(follower, line(intakeEnd, returnShoot).linear(intakeEnd, returnShoot)),
+                follow(follower, curve(intakeEnd, returnControl, returnShoot)
+                        .linear(intakeEnd, returnShoot)),
                 // shoot what was collected: intake off, feeder keeps running
                 instant(() -> setIntake(false)),
                 waitMs(SHOOT_MS),
